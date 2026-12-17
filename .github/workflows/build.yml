@@ -1,0 +1,53 @@
+name: build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Unpack
+        run: |
+          if [ ! -f index.html ]; then
+            for z in *.zip; do
+              if [ -f "$z" ]; then unzip -o "$z" index.html; fi
+            done
+          fi
+          test -f index.html || { echo "Нет index.html и zip с ним в корне"; exit 1; }
+      - name: Check JavaScript
+        run: |
+          sed -n '/^<script>$/,/^<\/script>$/p' index.html | sed '1d;$d' > /tmp/app.js
+          test -s /tmp/app.js
+          node --check /tmp/app.js
+      - name: Collect site
+        run: mkdir dist && cp index.html dist/
+      - uses: actions/upload-artifact@v6
+        with:
+          name: calendar
+          path: dist
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.pages.outputs.page_url }}
+    steps:
+      - id: pages
+        uses: actions/deploy-pages@v4 
